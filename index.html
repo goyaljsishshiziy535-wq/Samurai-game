@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shadow of the Fallen Empire</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10141c;color:#f4e8d5;font-family:system-ui,Arial;text-align:center}
+main{max-width:900px;margin:auto;padding:14px}.top{display:flex;gap:8px;justify-content:space-between;margin:8px 0}
+.stat{background:#252b35;padding:9px;border-radius:9px;flex:1;font-weight:700}
+canvas{width:100%;height:auto;display:block;border:2px solid #76634c;border-radius:12px;background:#171c25;touch-action:none}
+button{background:#343943;color:#fff0d8;border:1px solid #8c795f;border-radius:10px;padding:12px;font-weight:bold;cursor:pointer}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:4px}.pad button{padding:8px;height:44px}
+.actions{display:flex;gap:7px}.actions button{min-width:65px;min-height:55px;font-size:12px}
+#message{min-height:24px;color:#d9c5a4;margin:10px}
+#startScreen{position:fixed;inset:0;background:#080c12eF;display:flex;align-items:center;justify-content:center;padding:24px}
+.panel{max-width:440px;background:#202631;border:1px solid #8d7657;border-radius:16px;padding:25px}
+h1{font-size:clamp(25px,6vw,42px);margin:5px 0}small{color:#c7b9a5}
+@media(max-width:430px){main{padding:8px}.controls{gap:4px}.pad{grid-template-columns:repeat(3,42px)}.pad button{height:42px}.actions{gap:4px}.actions button{min-width:57px;padding:7px}}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔ SHADOW OF THE FALLEN EMPIRE</h1>
+<div class="top">
+ <div class="stat">HEALTH<br><span id="health">100</span> HP</div>
+ <div class="stat">GUARDS<br><span id="kills">0</span>/8</div>
+ <div class="stat">MISSION<br><span id="mission">01</span></div>
+</div>
+<canvas id="game" width="800" height="600"></canvas>
+<div id="message">Defeat all 8 guards. Then defeat the Shogun.</div>
+<div class="controls">
+ <div class="pad">
+  <span></span><button data-key="up">▲</button><span></span>
+  <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+ </div>
+ <div class="actions">
+  <button id="attack">⚔<br>ATTACK<br>(J)</button>
+  <button id="heavy">HEAVY<br>ATTACK<br>(K)</button>
+  <button id="dodge">DODGE<br>(SPACE)</button>
+ </div>
+</div>
+<p><small>Keyboard: WASD / Arrow keys to move · J attack · K heavy attack · Space dodge</small></p>
+<button id="restart">↻ RESTART GAME</button>
+</main>
+<div id="startScreen"><div class="panel">
+ <div style="font-size:45px">⛩️</div><h1>THE BURNING FORTRESS</h1>
+ <p>You are the last samurai. Defeat eight guards and challenge the Shogun to reclaim the empire.</p>
+ <button id="start">START GAME</button>
+</div></div>
+<script>
+(() => {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const W=800,H=600;
+const $=id=>document.getElementById(id);
+let player,guards,boss,particles,keys={},hp,kills,frame,attackTimer,dodgeTimer,playing=false,ended=false;
+const rand=(a,b)=>a+Math.random()*(b-a);
+function reset(){
+ player={x:400,y:475,face:1};hp=100;kills=0;frame=0;attackTimer=0;dodgeTimer=0;
+ guards=Array.from({length:8},(_,i)=>({x:95+(i%4)*205,y:190+Math.floor(i/4)*105,hp:2,alive:true,phase:rand(0,6)}));
+ boss=null;particles=[];ended=false;playing=false;updateUI();draw();
+ $('mission').textContent='01';$('message').textContent='Defeat all 8 guards. Then defeat the Shogun.';
+}
+function updateUI(){
+ $('health').textContent=hp;$('kills').textContent=kills;
+ $('mission').textContent=boss?'BOSS':'01';
+}
+function background(){
+ let grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#141d2c');grad.addColorStop(.65,'#37313a');grad.addColorStop(1,'#15171c');
+ ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#c6b59b';ctx.globalAlpha=.65;ctx.beginPath();ctx.arc(670,85,38,0,7);ctx.fill();ctx.globalAlpha=1;
+ // Japanese fortress silhouette
+ function roof(x,y,w){ctx.fillStyle='#0b111a';ctx.beginPath();ctx.moveTo(x-30,y+20);ctx.lineTo(x+w/2,y-23);ctx.lineTo(x+w+30,y+20);ctx.lineTo(x+w,y+29);ctx.lineTo(x,y+29);ctx.fill();}
+ ctx.fillStyle='#10151e';ctx.fillRect(220,145,360,170);ctx.fillRect(285,90,230,95);ctx.fillRect(335,48,130,80);
+ roof(195,145,410);roof(260,90,280);roof(315,47,170);
+ for(let x=245;x<560;x+=42){ctx.fillStyle='#e99b50';ctx.fillRect(x,210,9,16);}
+ ctx.fillStyle='#242329';ctx.fillRect(0,320,800,280);
+ ctx.strokeStyle='rgba(220,170,120,.18)';ctx.lineWidth=2;
+ for(let y=345;y<600;y+=38){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(800,y);ctx.stroke();}
+ for(let x=40;x<800;x+=100){
+  ctx.fillStyle='#111820';ctx.fillRect(x,285,6,205);
+  ctx.shadowColor='#ff9b43';ctx.shadowBlur=16;ctx.fillStyle='#e89b52';ctx.fillRect(x-7,330,20,28);ctx.shadowBlur=0;
+ }
+ for(let i=0;i<24;i++){let x=(i*137+frame*.4)%800,y=(i*71+frame*.8)%580;ctx.fillStyle='rgba(255,147,65,.25)';ctx.fillRect(x,y,3,3);}
+ ctx.strokeStyle='#c8a16b';ctx.lineWidth=4;ctx.strokeRect(345,15,110,55);
+ ctx.fillStyle='#f3c78f';ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.fillText('EXIT GATE',400,10);
+}
+function drawWarrior(x,y,isBoss=false){
+ ctx.save();ctx.translate(x,y);if(isBoss)ctx.scale(1.5,1.5);
+ ctx.fillStyle=isBoss?'#661d27':'#080d15';ctx.beginPath();ctx.moveTo(-12,-8);ctx.lineTo(-24,34);ctx.lineTo(23,34);ctx.lineTo(12,-8);ctx.fill();
+ ctx.fillStyle='#bba98f';ctx.beginPath();ctx.arc(0,-14,11,0,7);ctx.fill();
+ ctx.fillStyle='#080b10';ctx.beginPath();ctx.moveTo(-22,-19);ctx.lineTo(0,-31);ctx.lineTo(22,-19);ctx.lineTo(15,-15);ctx.lineTo(-15,-15);ctx.fill();
+ ctx.strokeStyle='#d3d0c5';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(10,2);ctx.lineTo(34,20);ctx.stroke();
+ if(attackTimer>0&&!isBoss){ctx.strokeStyle='#f4dfb2';ctx.lineWidth=5;ctx.beginPath();ctx.arc(9,0,42,-1,1);ctx.stroke();}
+ ctx.restore();
+}
+function drawEnemy(e){
+ ctx.fillStyle=e.boss?'#9b252d':'#432c32';ctx.beginPath();ctx.arc(e.x,e.y-12,e.boss?17:11,0,7);ctx.fill();
+ ctx.fillStyle='#11151c';ctx.fillRect(e.x-13,e.y,e.boss?26:22,28);
+ ctx.fillStyle='#d5aa78';ctx.fillRect(e.x-6,e.y-12,12,3);
+ if(!e.boss){ctx.fillStyle='#8d252b';ctx.fillRect(e.x-13,e.y-34,26,5);ctx.fillStyle='#79a85b';ctx.fillRect(e.x-13,e.y-34,13*e.hp,5);}
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);background();
+ guards.forEach(e=>{if(e.alive)drawEnemy(e);});
+ if(boss){drawEnemy(boss);ctx.fillStyle='#27202a';ctx.fillRect(265,91,270,10);ctx.fillStyle='#c43b35';ctx.fillRect(265,91,270*boss.hp/14,10);ctx.fillStyle='#f1c99b';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.fillText('THE SHOGUN',400,84);}
+ drawWarrior(player.x,player.y);
+ particles.forEach(p=>{ctx.globalAlpha=p.life/25;ctx.fillStyle='#f4a45b';ctx.fillRect(p.x,p.y,4,4);ctx.globalAlpha=1;});
+}
+function burst(x,y){for(let i=0;i<9;i++)particles.push({x,y,vx:rand(-3,3),vy:rand(-4,1),life:25});}
+function doAttack(power){
+ if(!playing||ended)return;attackTimer=10;
+ const targets=boss?[boss]:guards.filter(e=>e.alive);
+ let target=null,best=105;
+ for(const e of targets){let d=Math.hypot(e.x-player.x,e.y-player.y);if(d<best&&Math.abs(e.y-player.y)<75){target=e;best=d;}}
+ if(target){
+  target.hp-=power;burst(target.x,target.y);
+  if(target.hp<=0){
+   if(target===boss){finish(true);return;}
+   target.alive=false;kills++;updateUI();
+   if(kills===8){boss={x:400,y:175,hp:14,boss:true};$('message').textContent='THE SHOGUN HAS ARRIVED! Defeat him!';updateUI();}
+   else $('message').textContent='Guard defeated. Keep fighting!';
+  }
+ }else $('message').textContent='Move closer to an enemy to strike.';
+}
+function hurt(n){if(dodgeTimer||ended)return;hp=Math.max(0,hp-n);updateUI();if(hp===0)finish(false);}
+function finish(win){
+ playing=false;ended=true;$('message').textContent=win?'VICTORY! The empire is yours.':'You have fallen. Try again.';
+ $('startScreen').style.display='flex';
+ $('startScreen').innerHTML=`<div class="panel"><div style="font-size:45px">${win?'🏯':'⚔️'}</div><h1>${win?'THE SHOGUN IS DEFEATED':'FALLEN SAMURAI'}</h1><p>${win?'You reclaimed the fortress and restored the empire.':'The fortress remains. Train and return.'}</p><button id="again">PLAY AGAIN</button></div>`;
+ $('again').onclick=()=>{reset();start();};
+}
+function tick(){
+ if(!playing)return;frame++;
+ let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0),m=Math.hypot(dx,dy)||1;
+ player.x=Math.max(25,Math.min(775,player.x+dx/m*(dodgeTimer?7:3.4)));
+ player.y=Math.max(105,Math.min(575,player.y+dy/m*(dodgeTimer?7:3.4)));
+ if(dx)player.face=Math.sign(dx);
+ if(attackTimer)attackTimer--;if(dodgeTimer)dodgeTimer--;
+ guards.forEach(e=>{
+  if(!e.alive)return;e.phase+=.025;e.x+=Math.sin(e.phase)*.6;
+  const d=Math.hypot(player.x-e.x,player.y-e.y);
+  if(d<230){const a=Math.atan2(player.y-e.y,player.x-e.x);e.x+=Math.cos(a)*.65;e.y+=Math.sin(a)*.65;}
+  if(d<33&&frame%36===0)hurt(8);
+ });
+ if(boss){
+  const d=Math.hypot(player.x-boss.x,player.y-boss.y),a=Math.atan2(player.y-boss.y,player.x-boss.x);
+  if(d>65){boss.x+=Math.cos(a)*1.5;boss.y+=Math.sin(a)*1.5;}
+  if(d<48&&frame%28===0)hurt(13);
+ }
+ particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;});particles=particles.filter(p=>p.life>0);
+ draw();requestAnimationFrame(tick);
+}
+function start(){$('startScreen').style.display='none';playing=true;requestAnimationFrame(tick);}
+$('start').onclick=start;$('restart').onclick=()=>{reset();$('startScreen').style.display='none';start();};
+$('attack').onclick=()=>doAttack(1);$('heavy').onclick=()=>doAttack(2);$('dodge').onclick=()=>{if(playing)dodgeTimer=16;};
+const keyMap={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
+document.addEventListener('keydown',e=>{
+ const k=keyMap[e.key];if(k){keys[k]=true;e.preventDefault();}
+ if(e.repeat)return;
+ if(e.key.toLowerCase()==='j')doAttack(1);
+ if(e.key.toLowerCase()==='k')doAttack(2);
+ if(e.code==='Space'){dodgeTimer=16;e.preventDefault();}
+});
+document.addEventListener('keyup',e=>{const k=keyMap[e.key];if(k)keys[k]=false;});
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));
+});
+reset();
+})();
+</script>
+</body>
+</html>
