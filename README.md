@@ -28,3 +28,7 @@ Created by Vansta.
 📌 Project Purpose
 
 Created as a personal game development and portfolio project.
+
+## 📸 Game Preview
+
+![Samurai Game](samurai-game.png)
