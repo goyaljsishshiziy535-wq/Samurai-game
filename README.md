@@ -6,7 +6,7 @@ A browser-based Samurai action game built using HTML, CSS, and JavaScript.
 
 🎮 Live Demo
 
-"Play Samurai Warrior" (YOUR_GITHUB_PAGES_LINK)
+"Play Samurai Warrior" https://goyaljsishshiziy535-wq.github.io/Samurai-game/
 
 ✨ Features
 
